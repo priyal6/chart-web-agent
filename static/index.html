@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Web Search Chart Agent</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        :root {
+            --bg: #ffffff;
+            --fg: #1a1a1a;
+            --muted: #555;
+            --border: #ddd;
+            --panel: #f7f7f8;
+            --accent: #2563eb;
+            --error-bg: #fdecec;
+            --error-fg: #b3261e;
+            --error-border: #f3c2be;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #16181c;
+                --fg: #e8e8e8;
+                --muted: #a0a0a0;
+                --border: #33363b;
+                --panel: #1f2226;
+                --accent: #5b8dfa;
+                --error-bg: #3a1f1f;
+                --error-fg: #ff8a80;
+                --error-border: #5c2b2b;
+            }
+        }
+
+        :root[data-theme="dark"] {
+            --bg: #16181c;
+            --fg: #e8e8e8;
+            --muted: #a0a0a0;
+            --border: #33363b;
+            --panel: #1f2226;
+            --accent: #5b8dfa;
+            --error-bg: #3a1f1f;
+            --error-fg: #ff8a80;
+            --error-border: #5c2b2b;
+        }
+
+        :root[data-theme="light"] {
+            --bg: #ffffff;
+            --fg: #1a1a1a;
+            --muted: #555;
+            --border: #ddd;
+            --panel: #f7f7f8;
+            --accent: #2563eb;
+            --error-bg: #fdecec;
+            --error-fg: #b3261e;
+            --error-border: #f3c2be;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: var(--bg);
+            color: var(--fg);
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        .sidebar {
+            width: 260px;
+            flex-shrink: 0;
+            border-right: 1px solid var(--border);
+            background: var(--panel);
+            padding: 20px 16px;
+            overflow-y: auto;
+        }
+
+        .sidebar h2 {
+            font-size: 15px;
+            margin: 0 0 12px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .history-empty {
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .history-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .history-item {
+            padding: 10px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-bottom: 6px;
+            line-height: 1.35;
+            border: 1px solid transparent;
+        }
+
+        .history-item:hover {
+            background: var(--border);
+        }
+
+        .history-item.active {
+            border-color: var(--accent);
+            background: var(--border);
+        }
+
+        .history-item .h-question {
+            display: block;
+            font-weight: bold;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .history-item .h-meta {
+            display: block;
+            color: var(--muted);
+            font-size: 12px;
+            margin-top: 2px;
+        }
+
+        .main {
+            flex: 1;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        .top-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        h1 {
+            margin-bottom: 8px;
+        }
+
+        .description {
+            color: var(--muted);
+            margin-bottom: 24px;
+        }
+
+        .theme-toggle {
+            padding: 8px 12px;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: var(--panel);
+            color: var(--fg);
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .input-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            font-size: 16px;
+            background: var(--bg);
+            color: var(--fg);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+        }
+
+        button {
+            padding: 12px 20px;
+            cursor: pointer;
+            border: 1px solid var(--accent);
+            background: var(--accent);
+            color: #fff;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        #status {
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--muted);
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error-box {
+            margin-top: 20px;
+            padding: 12px 16px;
+            border-radius: 6px;
+            background: var(--error-bg);
+            color: var(--error-fg);
+            border: 1px solid var(--error-border);
+        }
+
+        #summary {
+            line-height: 1.5;
+        }
+
+        .chart-container {
+            height: 420px;
+            margin-top: 25px;
+        }
+
+        #sources {
+            margin-top: 30px;
+        }
+
+        #sources a {
+            color: var(--accent);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="layout">
+        <div class="sidebar">
+            <h2>History</h2>
+            <p id="historyEmpty" class="history-empty">
+                Your past questions will show up here.
+            </p>
+            <ul id="historyList" class="history-list"></ul>
+        </div>
+
+        <div class="main">
+            <div class="top-row">
+                <div>
+                    <h1>Web Search Chart Agent</h1>
+                    <p class="description">
+                        Ask a question containing information that can be compared visually.
+                    </p>
+                </div>
+
+                <div style="display: flex; gap: 10px;">
+                    <button id="newChat" class="theme-toggle" onclick="startNewChat()">
+                        New chat
+                    </button>
+
+                    <button id="themeToggle" class="theme-toggle" onclick="toggleTheme()">
+                        Toggle theme
+                    </button>
+                </div>
+            </div>
+
+            <div class="input-row">
+                <input
+                    id="question"
+                    value="Compare the populations of the five largest UK cities"
+                >
+
+                <button id="askButton" onclick="askAgent()">
+                    Ask
+                </button>
+            </div>
+
+            <div id="status"></div>
+            <h2 id="title"></h2>
+            <p id="summary"></p>
+
+            <div
+                id="chartContainer"
+                class="chart-container"
+                hidden
+            >
+                <canvas id="chartCanvas"></canvas>
+            </div>
+
+            <div id="sources"></div>
+        </div>
+    </div>
+
+    <script>
+        let activeChart = null;
+
+        const HISTORY_KEY = "chartAgentHistory";
+        const THEME_KEY = "chartAgentTheme";
+        const THREAD_KEY = "chart_agent_thread_id";
+        let history = loadHistory();
+        let activeHistoryId = null;
+        let threadId = localStorage.getItem(THREAD_KEY) || newThreadId();
+
+        function newThreadId() {
+            const id = crypto.randomUUID();
+            localStorage.setItem(THREAD_KEY, id);
+            return id;
+        }
+
+        function startNewChat() {
+            threadId = newThreadId();
+            activeHistoryId = null;
+            document.getElementById("question").value = "";
+            document.getElementById("title").textContent = "";
+            document.getElementById("summary").textContent = "";
+            document.getElementById("sources").innerHTML = "";
+            removeChart();
+            clearError();
+            renderHistory();
+        }
+
+        function loadHistory() {
+            try {
+                return JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
+            } catch {
+                return [];
+            }
+        }
+
+        function saveHistory() {
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+        }
+
+        function renderHistory() {
+            const list = document.getElementById("historyList");
+            const empty = document.getElementById("historyEmpty");
+
+            list.innerHTML = "";
+
+            if (history.length === 0) {
+                empty.style.display = "block";
+                return;
+            }
+
+            empty.style.display = "none";
+
+            for (const entry of [...history].reverse()) {
+                const item = document.createElement("li");
+                item.className =
+                    "history-item" +
+                    (entry.id === activeHistoryId ? " active" : "");
+
+                const question = document.createElement("span");
+                question.className = "h-question";
+                question.textContent = entry.question;
+
+                const meta = document.createElement("span");
+                meta.className = "h-meta";
+                meta.textContent = new Date(entry.timestamp).toLocaleString();
+
+                item.appendChild(question);
+                item.appendChild(meta);
+
+                item.onclick = () => {
+                    document.getElementById("question").value = entry.question;
+                    activeHistoryId = entry.id;
+                    threadId = entry.threadId;
+                    localStorage.setItem(THREAD_KEY, threadId);
+                    clearError();
+                    displayResult(entry.result);
+                    renderHistory();
+                };
+
+                list.appendChild(item);
+            }
+        }
+
+        function addToHistory(question, result) {
+            const entry = {
+                id: Date.now().toString(),
+                question,
+                result,
+                threadId,
+                timestamp: Date.now()
+            };
+
+            history.push(entry);
+            activeHistoryId = entry.id;
+            saveHistory();
+            renderHistory();
+        }
+
+        function applyTheme(theme) {
+            document.documentElement.setAttribute("data-theme", theme);
+            localStorage.setItem(THEME_KEY, theme);
+        }
+
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute("data-theme");
+            const next = current === "dark" ? "light" : "dark";
+            applyTheme(next);
+        }
+
+        (function initTheme() {
+            const saved = localStorage.getItem(THEME_KEY);
+            if (saved) {
+                applyTheme(saved);
+            }
+        })();
+
+        function setLoading(isLoading) {
+            const button = document.getElementById("askButton");
+            const status = document.getElementById("status");
+
+            button.disabled = isLoading;
+
+            if (isLoading) {
+                status.innerHTML =
+                    '<span class="spinner"></span><span>Searching and generating the response...</span>';
+            } else {
+                status.innerHTML = "";
+            }
+        }
+
+        function showError(message) {
+            const status = document.getElementById("status");
+            status.innerHTML = `<div class="error-box">${escapeHtml(message)}</div>`;
+        }
+
+        function clearError() {
+            document.getElementById("status").innerHTML = "";
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement("div");
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        async function askAgent() {
+            const question =
+                document.getElementById("question").value.trim();
+
+            if (!question) {
+                showError("Enter a question.");
+                return;
+            }
+
+            setLoading(true);
+
+            try {
+                const response = await fetch("/ask", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        question: question,
+                        thread_id: threadId
+                    })
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.detail || "The request failed."
+                    );
+                }
+
+                displayResult(result);
+                addToHistory(question, result);
+
+            } catch (error) {
+                console.error(error);
+                showError(error.message);
+
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function displayResult(result) {
+            document.getElementById("title").textContent =
+                result.title;
+
+            document.getElementById("summary").textContent =
+                result.summary;
+
+            renderSources(result.sources);
+
+            if (
+                result.response_type === "chart" &&
+                result.data.length > 0
+            ) {
+                renderChart(result);
+            } else {
+                removeChart();
+            }
+        }
+
+        function renderChart(result) {
+            const container =
+                document.getElementById("chartContainer");
+
+            const canvas =
+                document.getElementById("chartCanvas");
+
+            container.hidden = false;
+
+            if (activeChart) {
+                activeChart.destroy();
+            }
+
+            const labels =
+                result.data.map(point => point.label);
+
+            const values =
+                result.data.map(point => point.value);
+
+            activeChart = new Chart(canvas, {
+                type: result.chart_type,
+
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: result.unit || result.title,
+                            data: values
+                        }
+                    ]
+                },
+
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+
+                    scales:
+                        result.chart_type === "pie"
+                            ? {}
+                            : {
+                                y: {
+                                    beginAtZero: true
+                                }
+                            },
+
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: result.title
+                        },
+
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const unit =
+                                        result.unit
+                                            ? ` ${result.unit}`
+                                            : "";
+
+                                    return `${context.raw}${unit}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function removeChart() {
+            document.getElementById(
+                "chartContainer"
+            ).hidden = true;
+
+            if (activeChart) {
+                activeChart.destroy();
+                activeChart = null;
+            }
+        }
+
+        function renderSources(sources) {
+            const container =
+                document.getElementById("sources");
+
+            container.innerHTML = "";
+
+            if (!sources || sources.length === 0) {
+                return;
+            }
+
+            const heading = document.createElement("h3");
+            heading.textContent = "Sources";
+            container.appendChild(heading);
+
+            const list = document.createElement("ul");
+
+            for (const source of sources) {
+                const item = document.createElement("li");
+                const link = document.createElement("a");
+
+                link.href = source;
+                link.textContent = source;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+
+                item.appendChild(link);
+                list.appendChild(item);
+            }
+
+            container.appendChild(list);
+        }
+
+        renderHistory();
+    </script>
+</body>
+</html>
